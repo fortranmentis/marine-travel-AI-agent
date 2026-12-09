@@ -1,6 +1,7 @@
 .env
 .env.*
 !.env.example
+AI_API.txt
 __pycache__/
 *.pyc
 .venv/

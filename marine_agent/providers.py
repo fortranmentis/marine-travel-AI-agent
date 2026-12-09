@@ -67,25 +67,50 @@ def atomic_json(path, value):
     temp.replace(path)
 
 
+def _collect_tourism(scope):
+    from . import progress, regions
+    entry = service('KorService2')
+    endpoint = entry['endpoint']
+    params = dict(serviceKey=entry['key'], MobileOS='ETC', MobileApp='MarineTravelAgent', _type='json', numOfRows=500)
+    areas = ['2'] if scope == 'incheon' else list(regions.AREA_NAMES)
+    source_codes = {str(row['code']) for row in fetch_pages(endpoint+'/ldongCode2', params)}
+    rows, administrative = [], {}
+    progress.emit('collect','관광정보를 조회하고 있어요.',event='provider',provider='TourAPI')
+    for area in areas:
+        codes = source_codes.intersection(regions.LEGAL_AREAS[area])
+        if len(codes) != 1:
+            raise RuntimeError('Tourism province metadata incomplete or ambiguous')
+        code = next(iter(codes))
+        query = dict(params,lDongRegnCd=code)
+        administrative[code] = fetch_pages(endpoint+'/ldongCode2', query)
+        batch = fetch_pages(endpoint+'/areaBasedList2', dict(query,arrange='A'))
+        if not administrative[code] or not batch or any(str(row.get('lDongRegnCd')) != code for row in batch):
+            raise RuntimeError('Tourism province rows or district metadata incomplete')
+        rows.extend(batch)
+    progress.emit('collect','관광정보 조회 완료',event='provider',provider='TourAPI',state='completed',count=len(rows))
+    valid = [row for row in rows if str(row.get('contentid','')).isdigit() and row.get('title') and row.get('contenttypeid')]
+    excluded = len(rows) - len(valid)
+    ids = {str(row['contentid']) for row in valid}
+    if (len(ids) != len(valid) or excluded > max(1, len(rows)//100)
+            or {str(row['lDongRegnCd']) for row in valid} != administrative.keys()):
+        raise RuntimeError('Invalid tourism records')
+    return dict(places=valid,legal_administrative=administrative,area_codes=areas,area_code='2',scope=scope,
+                tourism_excluded_rows=excluded,
+                tourism_source='https://www.data.go.kr/data/15101578/openapi.do',tourism_collected_at=dt.datetime.now(KST).isoformat())
+
+
+def _publish_tourism(result):
+    if CATALOG.exists():
+        previous = catalog()
+        if previous.get('places'):
+            atomic_json(CATALOG.with_name('catalog.previous-tourism.json'), previous)
+    atomic_json(CATALOG, result)
+
+
 def _sync_catalog(scope='incheon', all_marine=False):
-    from . import regions
     if scope not in ('incheon','coastal'):
         raise ValueError('Unknown collection scope')
-    entry = service('KorService2')
-    params = dict(serviceKey=entry['key'], MobileOS='ETC', MobileApp='MarineTravelAgent', _type='json', numOfRows=100)
-    codes = fetch_pages(entry['endpoint'] + '/areaCode2', params)
-    area = next(row['code'] for row in codes if row['name'] == '인천')
-    selected = [str(area)] if scope == 'incheon' else list(regions.AREA_NAMES)
-    known = {str(row['code']) for row in codes}
-    if not set(selected) <= known:
-        raise RuntimeError('Tourism area metadata incomplete')
-    rows, administrative = [], {}
-    for code in selected:
-        administrative[code] = fetch_pages(entry['endpoint'] + '/areaCode2', dict(params, areaCode=code)) if scope == 'coastal' else []
-        rows.extend(fetch_pages(entry['endpoint'] + '/areaBasedList2', dict(params, areaCode=code, arrange='A')))
-    ids = [str(row['contentid']) for row in rows]
-    if len(set(ids)) != len(ids):
-        raise RuntimeError('Duplicate tourism content IDs')
+    result = _collect_tourism(scope)
     marine, errors = {}, {}
     if scope == 'coastal' and CATALOG.exists():
         previous = catalog()
@@ -109,10 +134,9 @@ def _sync_catalog(scope='incheon', all_marine=False):
         # Do not replace a complete existing snapshot with a partial marine refresh.
         atomic_json(DATA / 'sync_failure.json', dict(checked_at=dt.datetime.now(KST).isoformat(), errors=errors))
         raise RuntimeError('Marine collection incomplete; previous catalog preserved (see data/sync_failure.json)')
-    result = dict(collected_at=dt.datetime.now(KST).isoformat(), tourism_collected_at=dt.datetime.now(KST).isoformat(), tourism_source='https://www.data.go.kr/data/15101578/openapi.do',
-                  scope=scope, area_code=area, area_codes=selected, administrative=administrative, places=rows, marine=marine)
-    atomic_json(CATALOG, result)
-    return dict(places=len(rows), marine={k: len(v['rows']) for k, v in marine.items()}, collected_at=result['collected_at'])
+    result.update(collected_at=dt.datetime.now(KST).isoformat(), marine=marine)
+    _publish_tourism(result)
+    return dict(places=len(result['places']), marine={k: len(v['rows']) for k, v in marine.items()}, collected_at=result['collected_at'])
 
 
 def catalog():
@@ -203,22 +227,9 @@ def sync_component(kind):
         result=dict(previous);result['marine']=dict(previous.get('marine',{}))
         progress.emit('collect','공공자료를 수집하고 있어요.')
         if kind=='tourism_sync':
-            entry=service('KorService2');params=dict(serviceKey=entry['key'],MobileOS='ETC',MobileApp='MarineTravelAgent',_type='json',numOfRows=100)
-            codes=fetch_pages(entry['endpoint']+'/areaCode2',params)
-            selected=list(regions.AREA_NAMES)
-            if not set(selected)<={str(r['code']) for r in codes}:raise RuntimeError('Tourism metadata incomplete')
-            rows=[];administrative={}
-            progress.emit('collect','관광정보를 조회하고 있어요.',event='provider',provider='TourAPI')
-            for code in selected:
-                administrative[code]=fetch_pages(entry['endpoint']+'/areaCode2',dict(params,areaCode=code))
-                batch=fetch_pages(entry['endpoint']+'/areaBasedList2',dict(params,areaCode=code,arrange='A'))
-                if not batch:raise RuntimeError('Empty tourism area')
-                rows.extend(batch)
-            progress.emit('collect','관광정보 조회 완료',event='provider',provider='TourAPI',state='completed',count=len(rows))
             progress.emit('validate','관광정보 식별자와 필수 필드를 검증하고 있어요.')
-            ids=[str(r.get('contentid','')) for r in rows]
-            if len(set(ids))!=len(ids) or any(not r.get('contentid') or not r.get('title') or not r.get('contenttypeid') for r in rows):raise RuntimeError('Invalid tourism records')
-            result.update(places=rows,administrative=administrative,area_codes=selected,area_code='2',scope='coastal',tourism_source='https://www.data.go.kr/data/15101578/openapi.do',tourism_collected_at=dt.datetime.now(KST).isoformat())
+            result.update(_collect_tourism('coastal'))
+            rows=result['places']
         else:
             today=dt.datetime.now(KST).strftime('%Y%m%d');schema,source=marine_schema(MARINE['seatrip'][0]);operation=next(iter(schema['paths']));entry=service(MARINE['seatrip'][1])
             progress.emit('collect','바다여행지수를 조회하고 있어요.',event='provider',provider='KHOA')
@@ -234,6 +245,8 @@ def sync_component(kind):
         progress.emit('collect','수집 완료',state='completed',count=len(rows))
         progress.emit('validate','자료 검증 완료',state='completed',count=len(rows))
         progress.emit('save','검증한 자료를 교체하고 있어요.')
-        result['collected_at']=dt.datetime.now(KST).isoformat();atomic_json(CATALOG,result)
+        result['collected_at']=dt.datetime.now(KST).isoformat()
+        if kind=='tourism_sync':_publish_tourism(result)
+        else:atomic_json(CATALOG,result)
         progress.emit('save','자료 저장 완료',state='completed',count=len(rows))
         return dict(count=len(rows))

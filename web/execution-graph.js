@@ -15,6 +15,19 @@ export function graphElements(model){const root='run-'+(model.id||'pending'),row
  const parent=s.parent_id&&model.steps.has(s.parent_id)?s.parent_id:root;
  edges.push({data:{id:'parent-'+s.id,source:parent,target:s.id,kind:'parent'}});
  if(previous!==parent)edges.push({data:{id:'order-'+s.id,source:previous,target:s.id,kind:'order'}});previous=s.id;});return [...nodes,...edges];}
+let graphLibrary;
+function loadGraphLibrary(){
+ if(window.cytoscape)return Promise.resolve();
+ graphLibrary??=new Promise((resolve,reject)=>{
+  const script=document.createElement('script');
+  script.src='/static/vendor/cytoscape/cytoscape.min.js';
+  script.onload=()=>window.cytoscape?resolve():reject(new Error('Missing Cytoscape'));
+  script.onerror=()=>reject(new Error('Failed to load Cytoscape'));
+  document.head.append(script);
+ }).catch(error=>{graphLibrary=null;throw error;});
+ return graphLibrary;
+}
+
 export function createGraph(container){
  const title=document.createElement('p');title.className='graph-status';title.setAttribute('aria-live','polite');
  const controls=document.createElement('div');controls.className='graph-controls';const canvas=document.createElement('div');canvas.className='execution-canvas';canvas.setAttribute('aria-label','실행 단계 그래프');
@@ -22,12 +35,22 @@ export function createGraph(container){
  const selected=document.createElement('p');selected.className='graph-selected';const alt=document.createElement('details');const summary=document.createElement('summary');summary.textContent='단계 목록으로 보기';const list=document.createElement('ol');alt.append(summary,list);if(window.matchMedia('(max-width:600px)').matches)alt.open=true;container.replaceChildren(title,controls,canvas,legend,selected,alt);let model=graphModel(),cy=null,previousCount=-1,pulse=null;
  function select(id){const s=model.steps.get(id);selected.textContent=s?`${s.tool||s.provider||graphLabel(s.stage)} · ${graphLabel(s.state)} · 소요 ${s.duration_s??'미측정'}${s.duration_s!=null?'초':''}${s.count!=null?' · '+s.count+'건':''}${s.error_code?' · '+s.error_code:''}`:graphLabel(model.kind)+' · '+graphLabel(model.status);}
  function button(text,fn){const b=document.createElement('button');b.type='button';b.textContent=text;b.onclick=fn;controls.append(b);}
- if(window.cytoscape){cy=window.cytoscape({container:canvas,elements:[],layout:{name:'preset'},minZoom:.25,maxZoom:2.5,style:[{selector:'node',style:{shape:'round-rectangle',width:205,height:66,label:'data(label)','text-wrap':'wrap','text-max-width':195,'font-size':16,'text-valign':'center','text-halign':'center','background-color':'#e8eeeb',color:'#264e54','border-width':2,'border-color':'#a9bbb6'}},{selector:'edge',style:{'target-arrow-shape':'triangle','curve-style':'bezier',width:1.5,'line-color':'#8aa69c','target-arrow-color':'#8aa69c',opacity:.65}},{selector:'edge[kind="order"]',style:{'line-style':'dashed','line-color':'#a9adb6','target-arrow-color':'#a9adb6'}},{selector:'node[state="started"],node[state="running"]',style:{'background-color':'#d9effb','border-color':'#2178ac'}},{selector:'node[state="completed"],node[state="success"]',style:{'background-color':'#e0f2e5','border-color':'#2a8a65'}},{selector:'node[state="warning"]',style:{'background-color':'#fff0d9','border-color':'#b87a2d'}},{selector:'node[state="failed"],node[state="interrupted"]',style:{'background-color':'#fbe1dd','border-color':'#b95848'}},{selector:'.pulse[state="started"],.pulse[state="running"]',style:{'border-width':5}},{selector:':selected',style:{'border-color':'#152b4e','border-width':4}}]});cy.on('tap','node',e=>select(e.target.id()));
+ let disposed=false;
+ function mount(){
+ if(disposed)return;
+ cy=window.cytoscape({container:canvas,elements:[],layout:{name:'preset'},minZoom:.25,maxZoom:2.5,style:[{selector:'node',style:{shape:'round-rectangle',width:205,height:66,label:'data(label)','text-wrap':'wrap','text-max-width':195,'font-size':16,'text-valign':'center','text-halign':'center','background-color':'#e8eeeb',color:'#264e54','border-width':2,'border-color':'#a9bbb6'}},{selector:'edge',style:{'target-arrow-shape':'triangle','curve-style':'bezier',width:1.5,'line-color':'#8aa69c','target-arrow-color':'#8aa69c',opacity:.65}},{selector:'edge[kind="order"]',style:{'line-style':'dashed','line-color':'#a9adb6','target-arrow-color':'#a9adb6'}},{selector:'node[state="started"],node[state="running"]',style:{'background-color':'#d9effb','border-color':'#2178ac'}},{selector:'node[state="completed"],node[state="success"]',style:{'background-color':'#e0f2e5','border-color':'#2a8a65'}},{selector:'node[state="warning"]',style:{'background-color':'#fff0d9','border-color':'#b87a2d'}},{selector:'node[state="failed"],node[state="interrupted"]',style:{'background-color':'#fbe1dd','border-color':'#b95848'}},{selector:'.pulse[state="started"],.pulse[state="running"]',style:{'border-width':5}},{selector:':selected',style:{'border-color':'#152b4e','border-width':4}}]});cy.on('tap','node',e=>select(e.target.id()));
  button('전체 보기',()=>{cy.resize();cy.fit(undefined,24);});button('확대',()=>cy.zoom({level:Math.min(2.5,cy.zoom()*1.25),renderedPosition:{x:canvas.clientWidth/2,y:canvas.clientHeight/2}}));button('축소',()=>cy.zoom(Math.max(.25,cy.zoom()/1.25)));
  pulse=setInterval(()=>{if(document.hidden||window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;cy.nodes('[state="started"],[state="running"]').toggleClass('pulse');},650);
- }else title.textContent='그래프 모듈을 불러오지 못했습니다. 단계 목록을 확인하세요.';
+ draw(true);
+ }
  function draw(fit=false){title.textContent=model.id?`${graphLabel(model.kind)} · ${graphLabel(model.status)}${model.truncated?' · 최대 299개 단계 표시':''}`:'실행을 기다리고 있습니다.';const elements=graphElements(model);
  if(cy){cy.batch(()=>{const ids=new Set(elements.map(e=>e.data.id));cy.elements().filter(e=>!ids.has(e.id())).remove();for(const e of elements){const old=cy.getElementById(e.data.id);if(old.length)old.data(e.data);else cy.add(e);}});if(fit||previousCount!==model.steps.size){cy.resize();if(canvas.clientWidth<600){if(fit||previousCount<0){cy.zoom(.8);cy.pan({x:canvas.clientWidth/2-120,y:0});}}else{cy.fit(undefined,24);if(cy.zoom()>1){cy.zoom(1);cy.center();}}}previousCount=model.steps.size;}
  list.replaceChildren(...[...model.steps.values()].map(s=>{const li=document.createElement('li'),b=document.createElement('button');b.type='button';b.textContent=`${s.tool||s.provider||graphLabel(s.stage)} · ${graphLabel(s.state)} · ${s.duration_s??'—'}초`;b.onclick=()=>select(s.id);li.append(b);return li;}));}
- return {reset(run={}){model=graphModel(run);previousCount=-1;selected.textContent='';draw(true);},event(e){putEvent(model,e);draw();},snapshot(run){model=graphModel(run);for(const s of run.steps||[])putStep(model,s);draw(true);},step(s){putStep(model,s);draw();},finish(status){model.status=status;for(const s of model.steps.values())if(s.state==='started')s.state=status==='failed'?'failed':'skipped';draw();},resize(){cy?.resize();cy?.fit(undefined,24);},destroy(){clearInterval(pulse);cy?.destroy();},model(){return model;}};
+ if(window.cytoscape)mount();
+ else loadGraphLibrary().then(mount).catch(()=>{
+  if(disposed)return;
+  canvas.hidden=true;legend.hidden=true;alt.open=true;
+  controls.textContent='그래프를 불러오지 못했습니다. 단계 목록을 확인하세요.';
+ });
+ return {reset(run={}){model=graphModel(run);previousCount=-1;selected.textContent='';draw(true);},event(e){putEvent(model,e);draw();},snapshot(run){model=graphModel(run);for(const s of run.steps||[])putStep(model,s);draw(true);},step(s){putStep(model,s);draw();},finish(status){model.status=status;for(const s of model.steps.values())if(s.state==='started')s.state=status==='failed'?'failed':'skipped';draw();},resize(){cy?.resize();cy?.fit(undefined,24);},destroy(){disposed=true;clearInterval(pulse);cy?.destroy();},model(){return model;}};
 }

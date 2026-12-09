@@ -101,10 +101,14 @@ def test_tourism_only_preserves_forecasts(monkeypatch,tmp_path):
  from marine_agent import regions
  monkeypatch.setattr(regions,'AREA_NAMES',{'2':'인천'})
  monkeypatch.setattr(providers,'service',lambda *a:{'endpoint':'https://example.invalid','key':'synthetic'})
- batches=iter([[dict(code='2')],[],[dict(contentid='2',title='새 관광지',contenttypeid='12')]])
+ batches=iter([[dict(code='28')],[dict(code='185',name='연수구')],
+               [dict(contentid='2',title='새 관광지',contenttypeid='12',lDongRegnCd='28'),
+                dict(contentid='',title='식별자 누락',contenttypeid='12',lDongRegnCd='28')]])
  monkeypatch.setattr(providers,'fetch_pages',lambda *a,**kw:next(batches))
  providers.sync_component('tourism_sync');result=json.loads(path.read_text())
  assert result['marine']==previous['marine'] and result['places'][0]['contentid']=='2'
+ assert result['tourism_excluded_rows']==1
+ assert json.loads(path.with_name('catalog.previous-tourism.json').read_text())==previous
 
 
 def test_cli_and_service_share_catalog_lock(monkeypatch,tmp_path):

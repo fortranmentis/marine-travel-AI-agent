@@ -136,7 +136,7 @@ def test_review_provenance_expiry_bad_hours_and_auth_url(snapshot,monkeypatch,tm
     assert '0' in rules.reviewed_venues()
     for extra in [dict(source_url='https://example.org/?key=secret'),dict(hours={date:[['12:99','15:00']]}),dict(checked_at='2000-01-01T00:00:00+09:00')]:
         path.write_text(json.dumps([dict(fact,**extra)]),encoding='utf-8')
-        assert rules.reviewed_venues()=={}
+        assert '0' not in rules.reviewed_venues()
 
 
 def test_food_closed_keeps_lunch_and_optional_cafe_does_not_overfill(policy_world,monkeypatch):

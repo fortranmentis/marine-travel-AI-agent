@@ -32,6 +32,8 @@ The browser retains only an opaque journey ID and random access token in **sessi
 
 The saved-progress panel restores a waiting/completed plan, including photos, map routes and existing slot IDs. During a choice wait, plan mutations and free-form changes are disabled; start a new form request to change other conditions. A modified plan submitted through another client invalidates the pending resume request. Each resume uses an optimistic session revision; stale or duplicate replies cannot silently overwrite a newer result.
 
+Free-form follow-ups keep the previous recovery ticket when a request fails or only returns a question. A completed follow-up with a new stored plan issues a new ticket. The recovery store retains the new plan reference and its structured explanation. It does not retain the conversation.
+
 Closing the progress dialog or disconnecting the response stream does not cancel the worker. After reload, a running journey is checked every three seconds while visible. On a process restart, previously running journeys are marked **interrupted**, not automatically executed. The traveler can explicitly retry from the saved graph state. Pending choices remain pending across restarts.
 
 “Clear recovery info in this browser” removes the browser reference; it does not immediately delete server state. The normal TTL/capacity policy removes that state. A new request replaces this tab's recovery reference with the new journey's reference.
@@ -78,7 +80,9 @@ Offline checks use isolated databases and synthetic providers:
 
 ```powershell
 python -m pytest tests/test_journeys.py -q
-node --test tests/web.test.mjs tests/live-stability.test.mjs tests/journey-session.test.mjs
+npm test
+python -m playwright install chromium
+python tests/browser/journey_recovery.py
 ```
 
 For reproducible UI testing, run `python -m scripts.serve_graph_scenario`, open `http://127.0.0.1:8002/`, select tomorrow, one day, walking, three visits, tourism-only, then **AI 없이 데이터로 초안 만들기**. The page visibly labels all weather/venues/routes as synthetic. The fixture has a separate `.tmp/graph-scenario` data directory; it never changes production forecasts. Choose transit to see the synthetic itinerary grow from one to three visits. Restarting this fixture preserves pending choices. Stop it after testing.

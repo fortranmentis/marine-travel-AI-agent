@@ -3,11 +3,11 @@ import datetime as dt
 import json
 import math
 import re
-from urllib.parse import urlsplit
+from urllib.parse import parse_qsl, urlsplit
 
 from pydantic import BaseModel, ConfigDict, Field
 from typing import Literal
-from .config import DATA
+from .config import DATA, ROOT
 from . import providers
 
 VERSION = '1.0'
@@ -27,11 +27,18 @@ class VenueReview(BaseModel):
     closed_dates: list[dt.date] = Field(default_factory=list)
     min_age: int | None = Field(default=None, ge=0, le=100)
     max_party: int | None = Field(default=None, ge=1, le=10000)
+    visitor_hours: str | None = Field(default=None, max_length=180)
+    audience_note: str | None = Field(default=None, max_length=180)
+    reservation_required: bool = False
 
 
 def reviewed_venues():
-    """Local, source-reviewed facts only. Never consume model-generated classifications."""
-    path = DATA / 'reviewed_venues.json'
+    """Merge published reviews with the operator's local review file by TourAPI ID."""
+    published = _read_reviews(ROOT / 'marine_agent' / 'reviewed_venues.json')
+    return published | _read_reviews(DATA / 'reviewed_venues.json')
+
+
+def _read_reviews(path):
     try:
         rows = [VenueReview.model_validate(v) for v in json.loads(path.read_text(encoding='utf-8'))]
         if len({r.id for r in rows}) != len(rows):
@@ -41,7 +48,12 @@ def reviewed_venues():
         from .planner import minutes
         for row in rows:
             url = urlsplit(row.source_url)
-            if (url.scheme != 'https' or not url.hostname or url.username or url.password or url.query
+            source_ids = {'itour.incheon.go.kr': 'cotId', 'www.sokcho.go.kr': 'contentSeq'}
+            query = parse_qsl(url.query)
+            public_id = (len(query) == 1 and query[0][0] == source_ids.get(url.hostname)
+                         and re.fullmatch(r'[A-Za-z0-9_-]{1,40}', query[0][1]))
+            if (url.scheme != 'https' or not url.hostname or url.username or url.password
+                    or url.query and not public_id
                     or row.checked_at.utcoffset() is None or not dt.timedelta(0) <= now-row.checked_at <= dt.timedelta(days=30)
                     or row.valid_until < now.date()):
                 continue
@@ -136,6 +148,7 @@ def assess(place, trip, date, start, end, weather, reviews, mode=None):
     wx = weather_window(weather, max(minutes(trip.hours(dt.date.fromisoformat(date))[0]),start-30),
                         min(minutes(trip.hours(dt.date.fromisoformat(date))[1]),end+30))
     reasons = []
+    if fact.get('reservation_required'): reasons.append('reservation_required')
     if date in fact.get('closed_dates',[]): reasons.append('venue_closed')
     hours = fact.get('hours',{})
     if date in hours and not any(minutes(a)<=start and end<=minutes(b) for a,b in hours[date]):
@@ -148,10 +161,13 @@ def assess(place, trip, date, start, end, weather, reviews, mode=None):
     if wx['wind'] and environment != 'indoor': reasons.append('wind_indoor_required')
     rank = (0 if environment=='indoor' else 1) if wx['possible_rain'] else (1 if environment=='indoor' else 0)
     return dict(allowed=not reasons, codes=reasons, environment=environment, weather=wx, rank=rank,
-                source_url=fact.get('source_url'), checked_at=fact.get('checked_at'))
+                source_url=fact.get('source_url'), checked_at=fact.get('checked_at'),
+                visit_hours=hours.get(date), visitor_hours=fact.get('visitor_hours'),
+                min_age=fact.get('min_age'), audience_note=fact.get('audience_note'))
 
 
 MESSAGES = {
+    'reservation_required':'사전 예약이 필수인 장소는 자동 배치에서 제외했습니다. 예약한 방문은 고정 일정으로 추가할 수 있습니다.',
     'rain_indoor_required':'강수 예보 시간대에는 실내로 확인된 관광지만 배치했습니다. 후보가 부족하면 방문 수를 줄입니다.',
     'wind_indoor_required':'강풍 예보 시간대에는 노출된 야외·실내 미확인 관광지의 배치를 제한했습니다.',
     'venue_closed':'확인된 휴무일과 겹치는 후보를 제외했습니다.',

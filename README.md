@@ -372,7 +372,7 @@ Each attraction, restaurant and cafe is connected by an inline travel card with 
 ```powershell
 .\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
 .\.venv\Scripts\python.exe -m pytest -q --basetemp=.tmp/pytest
-node --test tests/web.test.mjs tests/live-stability.test.mjs tests/journey-session.test.mjs
+npm test
 ```
 
 Frontend tests need **Node.js 18+**, with no npm dependencies. See the [validation record](VALIDATION.md) for evidence boundaries and untested areas.

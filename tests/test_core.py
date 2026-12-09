@@ -90,7 +90,8 @@ def test_failed_sync_preserves_snapshot(snapshot, monkeypatch, tmp_path):
     monkeypatch.setattr(providers, 'CATALOG', target)
     monkeypatch.setattr(providers, 'DATA', tmp_path)
     monkeypatch.setattr(providers, 'service', lambda *a: {'endpoint':'https://example.com','key':'test'})
-    batches = iter([[{'name':'인천','code':'2'}], [{'contentid':'1'}]])
+    batches = iter([[{'name':'인천','code':'28'}], [{'name':'연수구','code':'185'}],
+                    [dict(contentid='1',title='관광지',contenttypeid='12',lDongRegnCd='28')]])
     monkeypatch.setattr(providers, 'fetch_pages', lambda *a, **k: next(batches))
     monkeypatch.setattr(providers, 'marine_schema', lambda *a: (_ for _ in ()).throw(RuntimeError('unavailable')))
     with pytest.raises(RuntimeError, match='incomplete'):

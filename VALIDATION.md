@@ -1,4 +1,10 @@
-# Validation record — updated 2026-11-02 (Asia/Seoul)
+# Validation record — updated 2026-12-09 (Asia/Seoul)
+
+## Traveler recovery, evidence and source refresh — 2026-12-09
+
+- **Regression:** 197 Python tests, 28 Node tests and a Chromium traveler check. The browser tested deferred graph loading, a failed chat request, a question without a new plan and a successful revision, with recovery after reload. The browser used a synthetic scenario.
+- **Provider refresh:** 27,886 TourAPI records through legal-region queries and 290 sea-travel forecast records. One tourism record was omitted because its identifier was missing. The sea-travel snapshot covers December 9–15. All four reviewed venues matched current catalog IDs.
+- **Live itinerary smoke:** the same one-visit request completed with recorded success in 2.08 seconds for rules and 30.59 seconds for the configured Ollama model. The AI execution recorded one Ollama call and `build_itinerary`. These are single-run request timings. The transport credential file configured for this checkout was unavailable.
 
 ## v0.9 LangGraph service — 2026-11-02
 

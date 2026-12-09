@@ -1,0 +1,37 @@
+[
+  {
+    "id": "3411281",
+    "environment": "indoor",
+    "source_url": "https://itour.incheon.go.kr/ssst/ssst/detail.do?cotId=ITD21120913084033859",
+    "checked_at": "2026-12-09T00:00:00+09:00",
+    "valid_until": "2027-01-07",
+    "visitor_hours": "09:00~18:00. 월요일과 1월 1일, 설·추석 당일 휴관 안내.",
+    "closed_dates": ["2026-12-14", "2026-12-21", "2026-12-28", "2027-01-01", "2027-01-04"]
+  },
+  {
+    "id": "2513889",
+    "environment": "indoor",
+    "source_url": "https://www.sokcho.go.kr/ct/tour/attraction/experience?contentSeq=114",
+    "checked_at": "2026-12-09T00:00:00+09:00",
+    "valid_until": "2027-01-07",
+    "visitor_hours": "09:00~18:00, 17:30 입장 마감. 휴관과 체험 회차는 방문 전 확인."
+  },
+  {
+    "id": "619141",
+    "environment": "indoor",
+    "source_url": "https://www.data.go.kr/data/15017323/standard.do",
+    "checked_at": "2026-12-09T00:00:00+09:00",
+    "valid_until": "2027-01-07",
+    "visitor_hours": "실내 전시 관람 기준 09:00~17:00. 월요일 휴관과 공휴일 대체 휴관은 방문 전 확인."
+  },
+  {
+    "id": "2767868",
+    "environment": "mixed",
+    "source_url": "https://www.kogas.or.kr/site/koGas/1020202010000",
+    "checked_at": "2026-12-09T00:00:00+09:00",
+    "valid_until": "2027-01-07",
+    "visitor_hours": "평일 10:00~17:00, 사전 전화 예약 필수.",
+    "audience_note": "유치원과 초등학교 이상 관람을 구분합니다. 동행 조건과 회차는 예약할 때 확인하세요.",
+    "reservation_required": true
+  }
+]

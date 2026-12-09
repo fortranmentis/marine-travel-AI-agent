@@ -185,6 +185,19 @@ def major_visit(item):
     return item['kind'] in ('tourism', 'marine') or item['kind'] == 'locked' and item.get('original_kind') in ('tourism', 'marine')
 
 
+def summarize_plan(plan):
+    """Describe the structured result without introducing travel claims."""
+    days = plan['days']
+    visits = ', '.join(f"{day['date']} {day['actual_visits']}/{day['requested_visits']}곳" for day in days)
+    lines = [f"{plan['trip']['region']} 검토용 초안입니다. 관광·체험 배치: {visits}."]
+    if any(day['actual_visits'] < day['requested_visits'] for day in days):
+        lines.append('요청보다 방문이 적은 날짜의 제약은 일정 카드에서 확인할 수 있습니다.')
+    if (plan.get('island_access') or {}).get('mode') == 'ferry':
+        lines.append('섬 내 일정입니다. 왕복 배편과 항구 접근은 미확정입니다.')
+    lines.append('장소별 운영·동행 조건과 날씨 확인 범위는 일정 카드에 표시했습니다.')
+    return ' '.join(lines)
+
+
 @budgeted
 def build_plan(trip):
     if isinstance(trip, dict):

@@ -117,6 +117,7 @@ def test_region_api_exposes_all_outlooks_but_gates_unloaded_tourism(national):
     assert TestClient(app).get('/api/regions',params=dict(date='bad')).status_code==422
     future=(dt.date.fromisoformat(date)+dt.timedelta(days=30)).isoformat()
     missing=regions.overview(future)
+    assert missing['forecast_status']=='no_forecast' and missing['available_forecast_regions']==0
     assert all(r['outlook']['grade'] is None for r in missing['regions'])
 
 
@@ -129,15 +130,29 @@ def test_coastal_collection_is_atomic_and_preserves_old_feed_dates(monkeypatch,t
     monkeypatch.setattr(regions,'AREA_NAMES',{'2':'인천','32':'강원'})
     monkeypatch.setattr(providers,'service',lambda *a:dict(endpoint='https://example.invalid/KorService2',key='synthetic-key'))
     monkeypatch.setattr(providers,'marine_schema',lambda *a:(dict(host='example.invalid',paths={'/seatrip':{}}),'official'))
-    batches=iter([[dict(code='2',name='인천'),dict(code='32',name='강원')],[],[dict(contentid='1')],
-                  [dict(code='1',name='강릉시')],[dict(contentid='2')],[dict(sareaDtlNm='강릉')]])
+    batches=iter([[dict(code='28',name='인천'),dict(code='51',name='강원')],
+                  [dict(code='185',name='연수구')],[dict(contentid='1',title='인천 관광지',contenttypeid='12',lDongRegnCd='28')],
+                  [dict(code='150',name='강릉시')],[dict(contentid='2',title='강릉 관광지',contenttypeid='12',lDongRegnCd='51')],
+                  [dict(sareaDtlNm='강릉')]])
     monkeypatch.setattr(providers,'fetch_pages',lambda *a,**kw:next(batches))
     providers.sync_catalog(scope='coastal')
     value=json.loads(target.read_text(encoding='utf-8'))
     assert len(value['places'])==2 and value['scope']=='coastal'
     assert value['marine']['mudflat']['collected_at']==old_date
     assert value['marine']['seatrip']['collected_at']!=old_date
+    assert value['legal_administrative']['51']==[dict(code='150',name='강릉시')]
     original=target.read_bytes()
     monkeypatch.setattr(providers,'fetch_pages',lambda *a,**kw:(_ for _ in ()).throw(RuntimeError('failed')))
     with pytest.raises(RuntimeError):providers.sync_catalog(scope='coastal')
     assert target.read_bytes()==original
+
+
+def test_legal_district_join_does_not_need_legacy_area_fields():
+    place=dict(contentid=regions.GATEWAYS['강릉'],lDongRegnCd='51',lDongSignguCd='150',
+               areacode='',sigungucode='',mapy='37.80',mapx='128.90',title='확인된 기준점')
+    catalog=dict(places=[place],legal_administrative={'51':[dict(code='150',name='강릉시'),dict(code='210',name='속초시')]})
+    assert regions.gateway('강릉',catalog)['id']==place['contentid']
+    assert not regions.matches(place,'속초',catalog)
+    local_place=dict(place,contentid=regions.GATEWAYS['포항'],lDongRegnCd='47',lDongSignguCd='113')
+    local_catalog=dict(places=[local_place],legal_administrative={'47':[dict(code='113',name='포항시 북구')]})
+    assert regions.gateway('포항',local_catalog)['id']==local_place['contentid']

@@ -20,15 +20,15 @@ def build(state):
     from . import agent
     trip=planner.Trip.model_validate(state['trip'])  # also rechecks dates on resume
     progress.emit('schedule','최신 자료로 여행 조건을 다시 검토하고 있어요.',event='tool',tool='journey_build')
-    answer='최신 자료와 일정 규칙으로 초안을 검토했습니다.'
     trace=[];model_status='rules';plan=None
     if state.get('use_ai') and not state.get('attempts'):
         response=agent.chat('입력한 여행 조건을 유지해 검토용 일정을 만들고 적용 규칙과 미확인 사항을 설명해 주세요.',trip=trip)
-        plan=response.get('plan');answer=response.get('answer',answer)
+        plan=response.get('plan')
         trace=response.get('trace',[]);model_status=response.get('status','degraded')
     if plan is None:plan=planner.build_plan(trip)
-    if state.get('attempts'):
-        answer='선택한 조건과 최신 예보로 다시 검토했습니다. 변경된 방문 수·이동수단·확인사항을 일정 카드에서 확인하세요.'
+    answer=planner.summarize_plan(plan)
+    if model_status not in ('rules','ok'):
+        answer='AI 연결 상태를 확인하는 동안 데이터와 일정 규칙을 적용했습니다. '+answer
     progress.emit('schedule','일정 구성을 마쳤어요.',event='tool',tool='journey_build',state='completed')
     return dict(plan=plan,attempts=state.get('attempts',0)+1,answer=answer,trace=trace,model_status=model_status)
 

@@ -1,4 +1,4 @@
-import {createGraph} from './execution-graph.js?v=0.9.0';
+import {createGraph} from './execution-graph.js?v=0.9.1';
 import {$, el} from './ui.js?v=0.9.0';
 
 const steps = [['input','조건 확인'],['data','예보·관광정보 조회'],['schedule','일정 구성·검증'],['enrich','지도·사진 준비'],['result','결과 완성']];

@@ -13,4 +13,7 @@ jobs:
           node-version: '22'
       - run: python -m pip install -r requirements-dev.txt
       - run: python -m pytest -q
-      - run: node --test tests/web.test.mjs tests/live-stability.test.mjs tests/journey-session.test.mjs
+      - run: npm test
+      - run: python scripts/check_staged_secrets.py --tracked
+      - run: python -m playwright install --with-deps chromium
+      - run: python tests/browser/journey_recovery.py

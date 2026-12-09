@@ -67,8 +67,13 @@ export function initializeNational(form){
       province.value=[...province.options].some(o=>o.value===selected)?selected:'all';
       topProvince.replaceChildren(...[...province.options].map(o=>new Option(o.textContent,o.value)));
       if(pendingRegion){const preferred=pendingRegion;pendingRegion=null;selectRegion(preferred);}else{populate();render();}
-      note.textContent=`${data.date} · 09~18시 비교 (일 예보는 하루 등급) · 수집 ${new Date(data.collected_at).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})}`;
-      document.querySelector('#forecast-range').textContent=data.forecast_dates.length?`현재 제공 날짜: ${data.forecast_dates[0]} ~ ${data.forecast_dates.at(-1)} · 날짜·오전/오후별 결측이 있을 수 있어요.`:'현재 제공된 예보 날짜가 없습니다.';
+      const collected=data.collected_at?` · 수집 ${new Date(data.collected_at).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})}`:'';
+      const outlook=data.forecast_status==='stale'?'바다여행지수 갱신이 필요합니다. 이 날짜에 사용할 수 있는 예보가 없습니다.'
+        :data.forecast_status==='available'?`09~18시 비교 · 예보 ${data.available_forecast_regions}/${data.regions.length}개 권역`
+        :'선택한 날짜에 사용할 수 있는 바다여행지수가 없습니다.';
+      note.textContent=`${data.date} · ${outlook}${collected}`;
+      const range=data.forecast_status==='stale'?'이전 수집본의 예보 날짜':'수집본의 예보 날짜';
+      document.querySelector('#forecast-range').textContent=data.forecast_dates.length?`${range}: ${data.forecast_dates[0]} ~ ${data.forecast_dates.at(-1)}`:'';
     }catch{if(request!==sequence)return;data=null;cards.replaceChildren();document.querySelector('#forecast-range').textContent='';note.textContent='전국 예보를 불러오지 못했습니다. 데이터 수집·연결 상태를 확인해 주세요.';}
   }
   province.addEventListener('change',()=>{populate();render();});

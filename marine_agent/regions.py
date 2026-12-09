@@ -5,6 +5,9 @@ from typing import Annotated
 LEGACY = ('영종·용유', '강화', '송도·도심')
 AREA_NAMES = {'2':'인천','6':'부산','7':'울산','32':'강원','34':'충남',
               '35':'경북','36':'경남','37':'전북','38':'전남','39':'제주'}
+LEGAL_AREAS = {'2':('28',),'6':('26',),'7':('31',),'32':('51',),'34':('44',),
+               '35':('47',),'36':('48',),'37':('52',),'38':('12','46'),'39':('50',)}
+AREA_BY_LEGAL_CODE = {legal: code for code, values in LEGAL_AREAS.items() for legal in values}
 
 
 def spec(name, code, cities=(), *, plan=True, sector=None):
@@ -57,6 +60,11 @@ def get(name):
     return SPECS[name]
 
 
+def tourism_area(row, default=''):
+    legal = str(row.get('lDongRegnCd', ''))
+    return AREA_BY_LEGAL_CODE.get(legal, str(row.get('areacode', default)))
+
+
 def matches(row, name, catalog):
     from .planner import coords, in_region
     definition=get(name)
@@ -65,14 +73,18 @@ def matches(row, name, catalog):
         return False
     if name in PROFILES:
         profile=PROFILES[name]
-        return str(row.get('areacode'))==definition['area_code'] and str(row.get('contentid')) in (*profile['ids'],*profile.get('food_ids',()))
+        return tourism_area(row)==definition['area_code'] and str(row.get('contentid')) in (*profile['ids'],*profile.get('food_ids',()))
     if name in LEGACY:
-        return str(row.get('areacode','2')) == '2' and in_region(*point,name)
-    if str(row.get('areacode')) != definition['area_code'] or not definition['planning_enabled']:
+        return tourism_area(row, '2') == '2' and in_region(*point,name)
+    if tourism_area(row) != definition['area_code'] or not definition['planning_enabled']:
         return False
-    codes=catalog.get('administrative',{}).get(definition['area_code'],[])
-    allowed={str(r['code']) for r in codes if r['name'] in definition['municipalities']}
-    if str(row.get('sigungucode')) not in allowed:
+    legal_codes = catalog.get('legal_administrative',{}).get(str(row.get('lDongRegnCd','')))
+    codes = legal_codes if legal_codes is not None else catalog.get('administrative',{}).get(definition['area_code'],[])
+    district_field = 'lDongSignguCd' if legal_codes is not None else 'sigungucode'
+    municipalities = set(definition['municipalities'])
+    allowed = {str(r['code']) for r in codes
+               if r['name'] in municipalities or r['name'].split(' ', 1)[0] in municipalities}
+    if str(row.get(district_field)) not in allowed:
         return False
     sector=definition.get('sector')
     return (sector is None or sector=='taean-north' and point[0]>=36.75
@@ -97,7 +109,7 @@ def overview(date, start='09:00', end='18:00'):
     from . import providers, travel
     c=providers.catalog()
     result=[]
-    available={str(p.get('areacode')) for p in c['places']}
+    available={tourism_area(p) for p in c['places']}
     for name,s in SPECS.items():
         if name in LEGACY:
             continue
@@ -114,6 +126,9 @@ def overview(date, start='09:00', end='18:00'):
         result.append(row)
     feed=c.get('marine',{}).get('seatrip',{})
     dates=sorted({str(r.get('predcYmd','')).replace('-','') for r in feed.get('rows',[])})
-    return dict(date=date, regions=result, collected_at=feed.get('collected_at',c['collected_at']),
+    covered = sum(row['outlook']['status'] == 'available' for row in result)
+    status = 'available' if covered else 'stale' if any(row['outlook']['status'] == 'stale' for row in result) else 'no_forecast'
+    return dict(date=date, regions=result, collected_at=result[0]['outlook']['collected_at'] if result else None,
+                forecast_status=status, available_forecast_regions=covered,
                 forecast_dates=[f'{d[:4]}-{d[4:6]}-{d[6:]}' for d in dates if len(d)==8],
                 source=feed.get('source'),note='지수는 해상 권역 전망이며 육상 관광·배편 운항·현장 통제 여부와 다릅니다.')

@@ -1,10 +1,10 @@
 import {initializeJourney} from './journey-session.js?v=0.9.0';
-import {initializeNational} from './national.js?v=0.9.0';
+import {initializeNational} from './national.js?v=0.9.1';
 import {marineIndexCard,indexBadge} from './marine-index.js?v=0.9.0';
 import {initializeTripForm} from './trip-form.js?v=0.9.0';
 import {$,el,button,plainText} from './ui.js?v=0.9.0';
-import {beginProgress,finishProgress,initializeProgress,readNDJSON,executionSummary,update as updateProgress} from './progress.js?v=0.9.0';
-import {weatherCard} from './weather.js?v=0.9.0';
+import {beginProgress,finishProgress,initializeProgress,readNDJSON,executionSummary,update as updateProgress} from './progress.js?v=0.9.1';
+import {weatherCard} from './weather.js?v=0.9.1';
 import {initializeMap,setMapPlan,showOnMap,showRouteSegment,highlightSlot} from './maps.js?v=0.9.0';
 import {transfersFor,transferCard} from './journey-transfers.js?v=0.9.0';
 import {initializeFerries} from './ferries.js?v=0.9.0';
@@ -13,7 +13,7 @@ import {initializeTimetable} from './ferry-timetable.js?v=0.9.0';
 
 const form=$('#trip-form');
 let ferryPanel=null;
-const state={history:[],plan:null,locked:[],excluded:[],busy:false,alternative:null,lastRequest:null};
+const state={history:[],plan:null,locked:[],excluded:[],busy:false,alternative:null,lastRequest:null,retryJourney:false};
 const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 form.elements.start_date.value=today;form.elements.start_date.min=today;
 const tripForm=initializeTripForm(form);
@@ -69,7 +69,19 @@ function render(plan){
       const compact=['break','buffer','rest'].includes(item.kind),slot=el('div',undefined,'slot'+(compact?' compact':''));slot.append(el('div',item.start+'\n'+item.end,'time'));
       const card=el('article',undefined,'card slot-card '+item.kind);card.dataset.slot=item.slot_id;const info=el('div',undefined,'card-content');info.append(el('h4',item.title));
       if(item.kind==='locked')info.append(el('span','시간 고정됨','lock-badge'));
-      if(item.rule_evidence){const fact=item.rule_evidence;info.append(el('p','장소 유형: '+({indoor:'실내 확인',outdoor:'야외 확인',mixed:'실내·야외 혼합',unknown:'실내 여부 미확인'}[fact.environment]||'미확인'),'checks'));if(fact.source_url){const a=el('a','장소 조건 확인 출처 ↗');a.href=fact.source_url;a.target='_blank';a.rel='noopener noreferrer';info.append(a);}}
+      if(item.rule_evidence){
+        const fact=item.rule_evidence;
+        info.append(el('p','장소 유형: '+({indoor:'실내 확인',outdoor:'야외 확인',mixed:'실내·야외 혼합'}[fact.environment]||'실내 여부 미확인'),'checks'));
+        const hours=fact.visit_hours?.map(period=>period.join('~')).join(', ')||fact.visitor_hours||'미확인';
+        info.append(el('p','운영시간 안내: '+hours,'checks'));
+        const age=fact.min_age!=null?`최소 만 ${fact.min_age}세`:fact.audience_note||'미확인';
+        info.append(el('p','이용 연령·동행 조건: '+age,'checks'));
+        if(fact.source_url){
+          const checked=fact.checked_at?` · ${new Date(fact.checked_at).toLocaleDateString('ko-KR',{timeZone:'Asia/Seoul'})} 확인`:'';
+          const link=el('a',`장소 조건 출처${checked} ↗`);
+          link.href=fact.source_url;link.target='_blank';link.rel='noopener noreferrer';info.append(link);
+        }
+      }
       if(item.cuisine_label)info.append(el('span','TourAPI 분류: '+item.cuisine_label,'food-badge'));
       if(item.food_details?.menu)info.append(el('p','대표 메뉴: '+plainText(item.food_details.menu)));
       if(item.food_details?.hours)info.append(el('p','안내 영업시간: '+plainText(item.food_details.hours)));
@@ -126,23 +138,43 @@ $('#download-pdf').onclick=async()=>{
 $('#undo').dataset.planMutation='';$('#chat-form button').dataset.planMutation='';
 $('#undo').onclick=async()=>{if(state.busy||journey.blocked())return;busy(true);try{const p=state.plan;render(await api(`/api/plans/${p.plan_id}/undo`,{revision:p.revision}));status('직전 교체를 되돌렸습니다.');}catch(error){status(error.message,true);}finally{busy(false);}};
 async function streamRequest(path,request,token){
+  if(token)state.retryJourney=true;
   beginProgress();
-  try{const response=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json',...(token?{'X-Journey-Token':token}:{})},body:JSON.stringify(request)});const result=await readNDJSON(response,event=>{journey.remember(event);updateProgress(event);});finishProgress(result);return result;}
+  try{const response=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json',...(token?{'X-Journey-Token':token}:{})},body:JSON.stringify(request)});const result=await readNDJSON(response,event=>{
+    if(event.type==='journey'){journey.remember(event);state.retryJourney=true;}
+    updateProgress(event);
+  });finishProgress(result);return result;}
   catch(error){finishProgress(null,true);throw error;}
 }
 async function aiRequest(request){
   state.lastRequest=request;
+  state.retryJourney=false;
   if(request.trip){journey.prepare();return streamRequest('/api/journeys/stream',{trip:request.trip,use_ai:request.use_ai??true});}
-  journey.forget();return streamRequest('/api/chat/stream',request);
+  return streamRequest('/api/chat/stream',request);
 }
-function displayResult(data){journey.update(data);if(data.plan){syncForm(data.plan);render(data.plan);}$('#messages').replaceChildren(el('div',data.answer||'저장된 여행 진행입니다.','answer'));$('#chat-panel').hidden=false;$('#trace').textContent=(data.trace||[]).map(t=>`${t.tool}: ${t.status}`).join(' → ');if(data.execution)executionSummary(data.execution);status(data.status==='waiting'?'선택을 기다리고 있습니다. 위에서 진행 방법을 선택해 주세요.':data.status==='ok'?'초안을 만들었습니다. 미확인 항목을 확인해 주세요.':'데이터 기반 초안과 처리 상태를 확인해 주세요.');}
+function displayResult(data){
+  journey.update(data);
+  if(data.plan){syncForm(data.plan);render(data.plan);}
+  $('#messages').replaceChildren(el('div',data.answer||'저장된 여행 진행입니다.','answer'));
+  $('#chat-panel').hidden=false;
+  $('#trace').textContent=(data.trace||[]).map(t=>`${t.tool}: ${t.status}`).join(' → ');
+  if(data.execution)executionSummary(data.execution);
+  if(data.recovery_saved===false){
+    const previous=journey.hasTicket()?' 새로고침하면 이전 일정이 열립니다.':'';
+    status('수정 초안을 표시했지만 복구 정보를 저장하지 못했습니다.'+previous,true);return;
+  }
+  if(data.journey?.status==='expired'){status(data.answer,true);return;}
+  if(data.status==='waiting'){status('선택을 기다리고 있습니다. 위에서 진행 방법을 선택해 주세요.');return;}
+  if(!data.plan){status(state.plan?'답변을 확인해 주세요. 기존 일정이 유지됩니다.':'답변과 처리 상태를 확인해 주세요.');return;}
+  status(data.status==='ok'?'초안을 만들었습니다. 미확인 항목을 확인해 주세요.':'데이터 기반 초안과 처리 상태를 확인해 주세요.');
+}
 async function generate(useAI){
   if(state.busy||!form.reportValidity())return;busy(true);status('여행 조건을 검토하고 있습니다.');
   try{const input=trip();const message='입력한 여행 조건으로 검토용 일정을 만들어 주세요.';const data=await aiRequest({message,trip:input,use_ai:useAI});state.history=useAI?[{role:'user',content:message},{role:'assistant',content:data.answer}]:[];displayResult(data);}
   catch(error){status(error.message,true);}finally{busy(false);}
 }
 form.onsubmit=e=>{e.preventDefault();generate(true);};$('#rules').onclick=()=>generate(false);
-initializeProgress(async()=>{if(state.busy)return;if(journey.hasTicket()){$('#progress-dialog').close();await journey.restore();return;}if(!state.lastRequest)return;busy(true);try{const data=await aiRequest(state.lastRequest);$('#messages').replaceChildren();displayResult(data);}catch(error){status(error.message,true);}finally{busy(false);}},()=>generate(false));
+initializeProgress(async()=>{if(state.busy)return;if(state.retryJourney&&journey.hasTicket()){$('#progress-dialog').close();await journey.restore();return;}if(!state.lastRequest)return;busy(true);try{const data=await aiRequest(state.lastRequest);displayResult(data);}catch(error){status(error.message,true);}finally{busy(false);}},()=>generate(false));
 $('#chat-form').onsubmit=async e=>{
   e.preventDefault();if(state.busy||journey.blocked())return;const message=$('#chat-input').value;busy(true);status('수정 요청을 검토하고 있습니다…');$('#messages').append(el('div',message,'user-message'));
   try{const context=state.plan?`현재 여행 조건: ${JSON.stringify({...state.plan.trip,locked:state.locked,excluded_ids:state.excluded})}\n요청: ${message}`:message;const data=await aiRequest({message:context,history:state.history.slice(-6),locked:state.locked,excluded_ids:state.excluded});displayResult(data);state.history.push({role:'user',content:message},{role:'assistant',content:data.answer});$('#chat-input').value='';}
@@ -150,4 +182,9 @@ $('#chat-form').onsubmit=async e=>{
 };
 initializeMap();
 if(journey.hasTicket())journey.restore();
-api('/api/health').then(d=>{$('#health').textContent=d.catalog_ready?`${d.scope==='coastal'?'전국':'인천'} 관광 ${d.places.toLocaleString('ko-KR')}건 연결 · 바다예보 ${d.forecast_regions||0}권역\n수집: ${d.collected_at}`:'데이터 수집을 먼저 실행해 주세요.';$('#health-dot').style.color=d.catalog_ready?'#308a68':'#a47d39';}).catch(()=>{$('#health').textContent='서버 상태를 확인할 수 없습니다.';});
+api('/api/health').then(d=>{
+  const collected=d.tourism_collected_at?` · 수집 ${new Date(d.tourism_collected_at).toLocaleDateString('ko-KR',{timeZone:'Asia/Seoul'})}`:'';
+  const label=d.tourism_status==='stale'?' · 갱신 필요':'';
+  $('#health').textContent=d.places?`${d.scope==='coastal'?'전국':'인천'} 관광정보 ${d.places.toLocaleString('ko-KR')}건${collected}${label}`:'관광정보를 먼저 수집해 주세요.';
+  $('#health-dot').style.color=d.tourism_status==='current'?'#308a68':'#a47d39';
+}).catch(()=>{$('#health').textContent='관광정보 상태를 확인할 수 없습니다.';});

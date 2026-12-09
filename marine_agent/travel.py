@@ -6,6 +6,9 @@ from . import providers, regions
 CUISINES = {'A05020100': ('korean', '한식'), 'A05020200': ('western', '양식'),
             'A05020300': ('japanese', '일식'), 'A05020400': ('chinese', '중식'),
             'A05020700': ('other', '기타')}
+LEGAL_CUISINES = {'FD010100':'A05020100','FD010200':'A05020100','FD020100':'A05020400',
+                  'FD020200':'A05020300','FD020300':'A05020200','FD020400':'A05020700',
+                  'FD020500':'A05020700','FD050100':'A05020900','FD050200':'A05020900'}
 INDEX_ORDER = ['매우좋음', '좋음', '보통', '나쁨', '매우나쁨']
 
 
@@ -15,7 +18,7 @@ def food_candidates(region, cuisines=(), cafe=False, near=None, radius_km=3):
     catalog=providers.catalog()
     for row in catalog['places']:
         point = coords(row)
-        code = str(row.get('cat3', ''))
+        code = LEGAL_CUISINES.get(row.get('lclsSystm3'), str(row.get('cat3', '')))
         category = CUISINES.get(code)
         if str(row.get('contenttypeid')) != '39' or not point or not regions.matches(row,region,catalog):
             continue
@@ -36,8 +39,9 @@ def sea_outlook(region, date, start, end):
     area = regions.SPECS.get(region,{}).get('forecast_area')
     c = providers.catalog()
     feed = c.get('marine', {}).get('seatrip', {})
-    feed_collected=feed.get('collected_at',c['collected_at'])
-    stale = dt.datetime.fromisoformat(feed_collected).date() != dt.datetime.now(providers.KST).date()
+    feed_collected = feed.get('collected_at', c['collected_at']) if feed else None
+    stale = bool(feed.get('rows')) and (not feed_collected or
+        dt.datetime.fromisoformat(feed_collected).astimezone(providers.KST).date() != dt.datetime.now(providers.KST).date())
     rows = [r for r in feed.get('rows', []) if r.get('sareaDtlNm') == area
             and str(r.get('predcYmd', '')).replace('-', '') == date.replace('-', '')]
     # KHOA half-day codes: preserve raw evidence and require both halves when crossing noon.

@@ -102,6 +102,11 @@ def test_stream_contains_steps_and_final_result(draft,monkeypatch):
     assert events[0]['stage']=='input'
     assert events[-1]['type']=='result'
     assert events[-1]['result']['plan']['revision']==1
+    ticket=next(e for e in events if e['type']=='journey')
+    restored=TestClient(app).get(f'/api/journeys/{ticket["id"]}',headers={'X-Journey-Token':ticket['token']})
+    assert restored.status_code==200
+    assert restored.json()['result']['plan']==events[-1]['result']['plan']
+    assert ticket['token'] not in restored.text
     assert any(e.get('stage')=='enrich' and e.get('state')=='completed' for e in events)
     assert 'thinking' not in json.dumps(events)
 

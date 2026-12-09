@@ -46,9 +46,9 @@ All place names/IDs below are synthetic fixtures, not real opening or safety cla
 
 ## Source-reviewed venue facts
 
-TourAPI content type 14 is **not** proof of an indoor venue. No production venues are certified by this patch. Without reviewed facts, rainy slots may have no tourist visits. Grow coverage by reviewing actual venue/operator sources, using exact TourAPI IDs.
+TourAPI content type 14 alone leaves indoor status unknown. Without reviewed facts, rainy slots may have no tourist visits. The [bundled pilot](../marine_agent/reviewed_venues.json) joins four venue reviews to exact TourAPI IDs. Verify official notices before visiting.
 
-Store reviewed facts in ignored `data/reviewed_venues.json` (mounted into the app by existing Compose). Format:
+Store local additions or overrides in ignored `data/reviewed_venues.json` (mounted into the app by existing Compose). Format:
 
 ```json
 [
@@ -66,7 +66,7 @@ Store reviewed facts in ignored `data/reviewed_venues.json` (mounted into the ap
 ]
 ```
 
-This example is fictional; do not copy it into production as evidence. Omit unverified age/capacity/hours. `hours[date]=[]` means confirmed closed for that date; an absent date means unknown. Reviews must use HTTPS URLs without credentials/query strings, a timezone-aware review time within 30 days, and validity covering the travel date. Malformed or duplicate files are ignored; stale entries do not certify venues. The URL is a citation only and is never executed by the rule engine.
+This example is fictional. Omit unverified age, capacity and hours. `hours[date]=[]` means confirmed closed for that date. Optional `visitor_hours` and `audience_note` describe published general guidance. Only date-specific `hours`, `closed_dates` and explicit numeric restrictions constrain placement. `reservation_required` excludes a place from automatic scheduling. Reviews require a timezone-aware check within 30 days and validity covering the travel date. They use HTTPS citations without credentials and accept public record IDs for approved sources. Malformed or duplicate review files are ignored.
 
 Each day exposes `rule_summary` (version, decisions, profile, product thresholds and reviewed count); each automatic tourist visit exposes `rule_evidence`. The traveler sees applied reasons, source-linked venue type and remaining checks. Existing NDJSON/SSE event format and 7-day summary-only telemetry remain unchanged; raw venue data, coordinates and conversations are not added to telemetry.
 
@@ -76,7 +76,7 @@ AI 요청과 규칙 기반 요청은 동일한 Python 규칙을 사용합니다.
 
 - 비·눈·강풍 시간대에는 확인된 실내 후보를 배치합니다. 실내 정보가 없으면 야외를 실내로 바꾸어 표기하지 않고 방문 수를 줄입니다.
 - 오전 야외·오후 실내 배치는 운영시간·고정 예약·경로가 허용할 때 적용합니다. 기존 일정을 날씨 변화에 따라 자동 감시·수정하는 기능은 포함하지 않습니다.
-- `data/reviewed_venues.json`에 정확한 관광지 ID와 출처·확인일·유효일을 등록해야 실내·운영·연령·수용인원 규칙이 실제 장소에 적용됩니다. 현재 패치 자체가 전국 장소의 실내 여부를 검증한 것은 아닙니다.
+- 기본 제공하는 시범 검토 장소는 4곳입니다. `data/reviewed_venues.json`에 관광지 ID, 출처, 확인일, 유효일을 등록해 지역별로 추가하거나 갱신할 수 있습니다.
 - 여행 속도는 ‘여유롭게 / 보통 / 알차게’로 선택합니다. 개인·커플이라는 이유만으로 빠른 일정을 가정하지 않습니다. 영유아·단체에는 추가 여유를 반영합니다.
 - 도보 누적 거리는 일정의 장소 사이 경로만 계산합니다. 숙소 접근·관광지 내부 이동은 포함하지 않습니다. 대중교통 변경은 제안이며 사용자 선택을 바꾸지 않습니다.
 - 고정 예약은 그대로 남기고 날씨·운영·이동 충돌을 경고합니다. 실제 결항·통제 데이터가 연결되지 않은 섬 내 초안은 왕복 확정 일정으로 바뀌지 않습니다.

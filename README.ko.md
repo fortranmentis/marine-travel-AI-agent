@@ -365,7 +365,7 @@ Docker Compose, 자동 수집, 운영 화면과 로컬 Langfuse는 [배포·독�
 ```powershell
 .\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
 .\.venv\Scripts\python.exe -m pytest -q --basetemp=.tmp/pytest
-node --test tests/web.test.mjs tests/live-stability.test.mjs tests/journey-session.test.mjs
+npm test
 ```
 
 프런트엔드 테스트에는 **Node.js 18 이상**이 필요하며 npm 패키지 설치는 필요하지 않습니다. 상세 근거와 미검증 항목은 [검증 기록](VALIDATION.md)을 참고하세요.

@@ -30,8 +30,10 @@ export function summarizeWeather(weather,start,end){
 export function formatIssue(value){if(!value)return '발표 시각 미확인';const date=new Date(value);if(Number.isNaN(date.getTime()))return '발표 시각 미확인';return new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',month:'long',day:'numeric',hour:'numeric',hour12:false}).format(date)+' 발표';}
 export function weatherCard(weather,start,end){
   const summary=summarizeWeather(weather,start,end),box=el('section',undefined,'weather-card');box.setAttribute('aria-label','여행 시간대 날씨');
-  const header=el('div',undefined,'weather-heading');header.append(el('strong','여행 시간대 날씨'),el('span','특보 미확인','weather-badge'));box.append(header);
-  if(weather?.status!=='available'||!summary.hourly.length){box.append(el('p','해당 날짜 예보를 확보하지 못했어요.','forecast'));return box;}
+  const available=weather?.status==='available'&&summary.hourly.length>0;
+  const header=el('div',undefined,'weather-heading');header.append(el('strong','여행 시간대 날씨'),el('span',available?'단기예보 조회됨':'단기예보 미확보','weather-badge'));box.append(header);
+  box.append(el('p',`${weather?.warnings_checked===true?'기상특보 조회됨':'기상특보 미확인'} · 현장 통제 미확인`,'forecast'));
+  if(!available)return box;
   const strip=el('div',undefined,'weather-summary');const main=el('div',undefined,'weather-main');main.append(weatherIcon(summary.kind),el('strong',labels[summary.kind]));strip.append(main);
   for(const [label,value] of [['기온 범위',summary.temperature?summary.temperature.join(' ~ ')+'°C':'자료 없음'],['최대 강수확률',summary.pop===null?'자료 없음':summary.pop+'%'],['최대 바람',summary.wind===null?'자료 없음':summary.wind+'m/s']]){const item=el('div',undefined,'weather-stat');item.append(el('span',label),el('strong',value));strip.append(item);}box.append(strip);
   box.append(el('p',formatIssue(weather.issue_at)+' · 대표 지점: '+(weather.reference_place?.title||'조회 지점 미확인'),'forecast'));

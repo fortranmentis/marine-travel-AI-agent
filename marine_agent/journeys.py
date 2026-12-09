@@ -26,6 +26,7 @@ from .browser_transit import budgeted
 TTL=7200
 CAPACITY=128
 router=APIRouter()
+rules_generation_lock=threading.Lock()
 
 def path():return Path(os.environ.get('JOURNEYS_DB_PATH',str(DATA/'journeys.sqlite3')))
 
@@ -76,6 +77,20 @@ def view(row):
     if result:result['journey']=meta
     return dict(journey=meta,result=result)
 
+
+def save_chat_result(result, run_id):
+    """Keep a completed chat plan recoverable without saving the conversation."""
+    identity, token = uuid4().hex, secrets.token_urlsafe(32)
+    expires = time.time() + TTL
+    meta = dict(id=identity, revision=1, status='completed', expires_at=expires)
+    saved = {key: result[key] for key in ('status', 'answer', 'trace', 'execution') if key in result}
+    saved['plan'] = {'plan_id': result['plan']['plan_id']}
+    with database() as c:
+        c.execute('INSERT INTO journeys VALUES(?,?,?,?,?,?,?,?)',
+                  (identity, hashlib.sha256(token.encode()).hexdigest(), expires, 1, 'completed',
+                   '{}', json.dumps(saved, ensure_ascii=False), run_id))
+    return meta, dict(type='journey', id=identity, token=token)
+
 class Start(BaseModel):
     model_config=ConfigDict(extra='forbid')
     trip:planner.Trip
@@ -93,7 +108,8 @@ def get(identity:str,x_journey_token:str|None=Header(default=None)):
 @budgeted
 def execute(identity,send,run_id,choice=None):
     with database() as c:row=dict(c.execute('SELECT * FROM journeys WHERE id=?',(identity,)).fetchone())
-    with runs.execution('ai_plan' if json.loads(row['input'])['use_ai'] else 'rules_plan',run_id=run_id) as execution, progress.reporting(send):
+    use_ai=json.loads(row['input'])['use_ai'] and choice in (None,'retry')
+    with runs.execution('ai_plan' if use_ai else 'rules_plan',run_id=run_id) as execution, progress.reporting(send):
         progress.emit('input','저장된 여행 조건을 확인했어요.',state='completed')
         with graph_session(identity) as (g,config):
             snapshot=g.get_state(config)
@@ -114,7 +130,7 @@ def execute(identity,send,run_id,choice=None):
             decision=output['__interrupt__'][0].value if pending else None,
             answer=output.get('answer','검토용 초안입니다.'),trace=output.get('trace',[]),attempts=output['attempts'])
         if output['attempts']>=3:
-            result['answer']='최대 2회 재검토를 마쳤습니다. 남은 제약은 일정 카드에 표시했습니다.'
+            result['answer']='최대 2회 재검토를 마쳤습니다. '+result['answer']
         progress.emit('result','선택을 기다립니다.' if pending else '결과를 준비했어요.',state='completed')
         result['execution']=execution.finish('warning' if pending or output.get('model_status') in ('degraded','limited') else 'success')
         with database() as c:c.execute('UPDATE journeys SET status=?,result=? WHERE id=?',(status,json.dumps(result,ensure_ascii=False),identity))
@@ -141,14 +157,17 @@ def stream(identity,run_id,lock,choice=None,token=None):
             yield json.dumps(event,ensure_ascii=False)+'\n'
     return StreamingResponse(lines(),media_type='application/x-ndjson',headers={'Cache-Control':'no-store','X-Accel-Buffering':'no'})
 
-def acquire():
+def acquire(use_ai):
     from .app import generation_lock
-    if not generation_lock.acquire(blocking=False):raise HTTPException(429,'다른 일정을 처리 중입니다. 잠시 후 다시 시도하세요.')
-    return generation_lock
+    lock = generation_lock if use_ai else rules_generation_lock
+    if not lock.acquire(blocking=False):
+        label = 'AI 요청' if use_ai else '데이터 기반 일정'
+        raise HTTPException(429, f'다른 {label}을 처리 중입니다. 잠시 후 다시 시도하세요.')
+    return lock
 
 @router.post('/api/journeys/stream')
 def start(request:Start):
-    lock=acquire()
+    lock=acquire(request.use_ai)
     try:
         maintenance();identity=uuid4().hex;token=secrets.token_urlsafe(32)
         kind='ai_plan' if request.use_ai else 'rules_plan';run_id=runs.create(kind)
@@ -173,9 +192,10 @@ def resume(identity:str,request:Resume,x_journey_token:str|None=Header(default=N
                 raise HTTPException(409,'대기 중 일정이 수정됐습니다. 최신 조건으로 새 일정을 생성하세요.')
         except plans.PlanError:raise HTTPException(410,'일정이 만료됐습니다. 새로 생성하세요.') from None
     elif request.choice!='retry':raise HTTPException(422,'중단된 진행은 다시 시도해 주세요.')
-    lock=acquire()
+    use_ai=json.loads(row['input'])['use_ai'] and request.choice=='retry'
+    lock=acquire(use_ai)
     try:
-        run_id=runs.create('ai_plan' if json.loads(row['input'])['use_ai'] else 'rules_plan',parent=row['run_id'],attempt=request.revision+1)
+        run_id=runs.create('ai_plan' if use_ai else 'rules_plan',parent=row['run_id'],attempt=request.revision+1)
         with database() as c:
             changed=c.execute("UPDATE journeys SET status='running',revision=revision+1,run_id=? WHERE id=? AND revision=? AND status!='running'",(run_id,identity,request.revision)).rowcount
             if not changed:raise HTTPException(409,'이미 변경된 진행입니다.')

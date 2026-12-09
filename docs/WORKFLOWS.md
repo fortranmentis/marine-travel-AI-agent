@@ -6,6 +6,8 @@
 
 Keep `.env` and both public API credential documents outside Git. Set independent random `OPS_TOKEN` and `SYNC_TOKEN` values (at least 32 random bytes recommended). Keep the existing Windows credential file paths in `.env`; Compose mounts these files read-only and supplies Linux paths inside the application. No provider key/document is mounted into n8n. The Ollama URL remains the configured LAN endpoint.
 
+Keep credential documents outside the checkout. Enable the local check with `git config --local core.hooksPath .githooks`. On Unix, run `chmod +x .githooks/pre-commit` if the checkout did not preserve its executable bit. CI scans tracked files for credential documents and project token assignments. `python scripts/check_staged_secrets.py --credentials PATH` additionally compares staged content with the actual keys in an external credential document.
+
 ```powershell
 docker compose build app
 docker compose up -d
@@ -51,6 +53,8 @@ CLI execution can print execution details; redirect it to an ignored local log r
 Tourism and individual marine feed timestamps are independent. Updating a forecast never resets the age of tourism or another marine feed. Tourism older than seven days is warned; older than eight days blocks new planning. Legacy snapshots without the separate tourism timestamp retain their previous 24-hour planning guard until the first component migration. Missing tourism records are never treated as a fresh tourism catalog.
 
 Collections validate page totals, duplicate records, mandatory identifiers/fields, selected province metadata, current forecast date and coverage of the named forecast regions. Only a complete candidate replaces the catalog atomically. Empty or failed forecasts preserve previous data. Forecast freshness is not an independent verification of weather, operating hours, tourist suitability or ferry operations. Exact tourism gateway IDs can disappear from fresh upstream data; affected regions stay unavailable rather than choosing a different reference by guesswork.
+
+Tourism now queries TourAPI using `lDongRegnCd` and joins `lDongSignguCd` with the provider's district codes. Older snapshots still use the legacy area and district fields. Records without mandatory fields are omitted and counted in `tourism_excluded_rows`. Larger losses of mandatory fields, duplicate IDs, or an empty province abort publication. A successful tourism refresh first backs up the outgoing catalog to `data/catalog.previous-tourism.json`. The forecast-only refresh leaves that backup untouched.
 
 ## Operations UI and API
 

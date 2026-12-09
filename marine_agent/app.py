@@ -3,6 +3,7 @@ from typing import Literal
 import threading
 import json
 import queue
+import sqlite3
 import time
 
 from fastapi import FastAPI, HTTPException, Query
@@ -77,7 +78,13 @@ def health():
     result = dict(status='ok', catalog_ready=CATALOG.exists())
     if CATALOG.exists():
         c = providers.catalog()
+        tourism_at = c.get('tourism_collected_at', c['collected_at'])
+        tourism_status = 'missing'
+        if tourism_at and c['places']:
+            age = dt.datetime.now(providers.KST) - dt.datetime.fromisoformat(tourism_at)
+            tourism_status = 'stale' if age >= dt.timedelta(days=7) else 'current'
         result.update(collected_at=c['collected_at'], places=len(c['places']),scope=c.get('scope','incheon'),
+                      tourism_collected_at=tourism_at, tourism_status=tourism_status,
                       forecast_regions=len({r.get('sareaDtlNm') for r in c.get('marine',{}).get('seatrip',{}).get('rows',[])}),
                       marine_counts={k: len(v['rows']) for k, v in c['marine'].items()})
     return result
@@ -246,6 +253,14 @@ def chat_stream(request: ChatRequest):
                     progress.emit('enrich', '일정 생성 전에 필요한 추가 질문을 준비했어요.', state='skipped')
                 progress.emit('result', '결과를 화면에 준비했어요.', state='completed')
                 result['execution']=execution.finish('success' if result.get('status')=='ok' else 'warning')
+                if result.get('plan'):
+                    from .journeys import save_chat_result
+                    try:
+                        result['journey'], ticket = save_chat_result(result, execution.id)
+                    except (OSError, sqlite3.Error):
+                        result['recovery_saved'] = False
+                    else:
+                        send(ticket)
                 send(dict(type='result', result=result,run_id=execution.id))
         except islands.IslandUnavailable as error:
             send(dict(type='error', message=str(error)))

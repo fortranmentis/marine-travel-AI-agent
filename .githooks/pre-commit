@@ -1,0 +1,8 @@
+#!/bin/sh
+set -eu
+if [ -x .venv/Scripts/python.exe ]; then
+    exec .venv/Scripts/python.exe scripts/check_staged_secrets.py
+elif [ -x .venv/bin/python ]; then
+    exec .venv/bin/python scripts/check_staged_secrets.py
+fi
+exec python scripts/check_staged_secrets.py

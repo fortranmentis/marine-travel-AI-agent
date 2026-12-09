@@ -132,10 +132,12 @@ def test_qwen_first_build_only_and_transit_requires_explicit_choice(world,monkey
     calls=[]
     def fake(message,trip=None,**kw):
         calls.append(trip.transport)
-        return dict(plan=planner.build_plan(trip),answer='검토용',trace=[],status='ok')
+        return dict(plan=planner.build_plan(trip),answer='모든 관광지가 운영 중입니다.',trace=[],status='ok')
     monkeypatch.setattr(agent,'chat',fake)
     c=TestClient(app);ticket,result,_=start(c,world,True)
     assert calls==['walk'] and result['plan']['trip']['transport']=='walk'
+    assert '모든 관광지가 운영 중입니다.' not in result['answer']
+    assert f"{world['start_date']} {result['plan']['days'][0]['actual_visits']}/3곳" in result['answer']
     final=next(e['result'] for e in events(resume(c,ticket,result,'transit')) if e['type']=='result')
     assert calls==['walk'] and final['plan']['trip']['transport']=='transit'
 
@@ -145,6 +147,15 @@ def test_busy_request_allocates_no_session(world):
     try:assert TestClient(app).post('/api/journeys/stream',json=dict(trip=world)).status_code==429
     finally:generation_lock.release()
     with journeys.database() as db:assert db.execute('SELECT COUNT(*) FROM journeys').fetchone()[0]==0
+
+
+def test_rules_journey_can_complete_while_ai_is_busy(world):
+    from marine_agent.app import generation_lock
+    with generation_lock:
+        client=TestClient(app)
+        _,result,_=start(client,world)
+    assert result['execution']['kind']=='rules_plan'
+    assert result['execution']['duration_s']>=0
 
 def test_stable_plan_key_registration_and_persistent_conflicts(snapshot):
     _,date=snapshot
