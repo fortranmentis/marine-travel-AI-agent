@@ -10,7 +10,7 @@
 
 [English](README.md) | [한국어](README.ko.md)
 
-[Explore the interface](#preview) · [Quick start](#quick-start) · [Data foundation](#data-foundation) · [Validation](#validation) · [한국어](README.ko.md)
+[Latest changes](docs/releases/2026-12-09.md) · [Explore the interface](#preview) · [Quick start](#quick-start) · [Data foundation](#data-foundation) · [Validation](#validation)
 
 ![Version: 0.9.0](docs/assets/version.svg)
 ![Python: 3.11+](docs/assets/python.svg)
@@ -19,15 +19,21 @@
 
 </div>
 
-![29 sea-travel forecast regions, eight typed tools, eight retained marine feeds, 223 offline tests](docs/assets/at-a-glance.svg)
+![29 sea-travel forecast regions, eight typed tools, eight retained marine feeds, 225 offline tests](docs/assets/at-a-glance.svg)
 
 ## About
 
 **Marine Travel AI Agent** combines Korean tourism records, marine activity forecasts and coordinate-based weather forecasts into provisional travel itineraries. Its Korean interface, **바다결**, supports **one- to three-day car or walking trips** across **29 nationwide forecast-linked scopes: 25 ground/bridge scopes and four conditional on-island scopes**, with the existing Incheon presets retained.
 
-The engineering focus is **a traceable path from source records to a structured itinerary**. Ollama selects typed tools and explains results. Python applies time-window and reservation rules. The interface exposes routes, source links, forecast timestamps and unresolved checks so a user can review the result.
+The engineering focus is **a traceable path from source records to a structured itinerary**. Ollama selects typed tools. Python applies time-window and reservation rules and summarizes the structured schedule. The interface exposes routes, source links, forecast timestamps and unresolved checks.
 
 > **v0.9.0 · Local prototype · Korean UI.** Operator availability, age restrictions, warning bulletins and on-site access require separate verification. Every generated trip is provisional.
+
+## December 9 update
+
+- Same-tab recovery now preserves the last saved itinerary when a chat edit fails. Successful revisions get their own recovery reference.
+- Forecast coverage for the selected date and tourism data freshness have separate indicators. TourAPI collection uses legal-area codes and creates a catalog backup before replacing tourism data.
+- Four pilot venue reviews show source links and review dates. Rule-only requests can run while the AI request lane is busy. [Highlights, fixes, validation and notes](docs/releases/2026-12-09.md)
 
 ## v0.9 — LangGraph journeys connected to the service
 
@@ -48,12 +54,12 @@ The screenshot uses explicitly labelled synthetic weather, venues and routes. Re
 | Data operations | n8n policy checks, independent daily sea-travel and weekly tourism refresh, seven-day execution summaries. | [Workflows](docs/WORKFLOWS.md); automation requires a running PC and Docker engine. |
 | Travel review | Maps, photos, transfer cards, PDF, visit replacement/locking/undo, transport and ferry references. | [Transport APIs](docs/TRANSPORT_API.md); complete dated ferry access remains unverified. |
 
-**Dated integration record · November 2, 2026:** 7,644 tourism records and 290 sea-travel rows across 29 forecast regions. These are recorded collection results, not a live status indicator. Missing exact tourism gateway IDs can make a region unavailable even when it has a forecast.
+**December 9, 2026 snapshot:** The collection saved 27,886 tourism records and 290 sea-travel rows, with forecasts spanning December 9–15. The regional endpoint reported 29 scopes enabled for itinerary requests. For current availability, select a date in the app. [Validation record](VALIDATION.md)
 
 ### Using the journey flow
 
 1. Select a region, dates, daily hours, party, travel mode and pace, then enter fixed bookings and exclusions.
-2. Start **AI로 여행 만들기** or **AI 없이 데이터로 초안 만들기**. Both form buttons use the same graph and deterministic validation.
+2. Start **AI로 여행 그리기** or **AI 없이 데이터로 초안 만들기**. Both form buttons use the same graph and deterministic validation.
 3. If weather or walking constraints leave too few visits on a day, review the available choices: keep the constraints, reduce visits or explicitly allow transit. Only applicable choices appear.
 4. Inspect the sources and unresolved checks, then edit eligible visits or export the stored plan as PDF. Reload the same tab to recover within the two-hour/capacity limits; lost browser recovery information cannot be reconstructed from a login.
 
@@ -341,6 +347,8 @@ For nationwide sea-travel collection, add the sea-travel service in the same for
 
 Open [http://127.0.0.1:8001](http://127.0.0.1:8001); API documentation is at [/docs](http://127.0.0.1:8001/docs). Refresh the catalog before daily use. A fresh clone does not include credentials, collected data or model weights.
 
+Use `python -m marine_agent.sync --component seatrip` or `--component tourism` to refresh those sources independently. Keep credential documents outside the checkout and configure their paths in `.env`. [Collection and credential setup](docs/WORKFLOWS.md)
+
 For Linux/macOS, use `.venv/bin/python` and start the server with:
 
 ```bash
@@ -359,7 +367,7 @@ Each attraction, restaurant and cafe is connected by an inline travel card with 
 
 ## Validation
 
-**Re-run on November 2, 2026 (Asia/Seoul): 195 Python tests and 28 frontend tests passed.** These offline checks use synthetic data and mocks; they do not establish live-provider availability or model quality. Separate live browser, route and Qwen observations are in [VALIDATION.md](VALIDATION.md).
+**December 9, 2026 (KST): 197 Python tests, 28 Node.js tests and the Chromium recovery check passed.** The browser test uses a synthetic scenario. Live source and Ollama observations are recorded separately. [Validation record](VALIDATION.md)
 
 | Evidence | Scope |
 | --- | --- |
@@ -367,15 +375,17 @@ Each attraction, restaurant and cafe is connected by an inline travel card with 
 | Node.js tests | Weather/transfer display, Korean time, NDJSON/SSE parsing, graph event ordering, reconnect/authentication behavior and browser journey recovery references. |
 | Existing development record | Earlier source, Ollama, route, photo and browser observations are retained separately in [VALIDATION.md](VALIDATION.md). |
 | Historical documentation/data audit | Earlier catalog profiling and 1280px README rendering are retained as dated observations; they do not describe the current provider state. |
-| CI configuration | Python 3.11 and Node.js 22 are configured in [GitHub Actions](.github/workflows/ci.yml); offline CI does not query providers or run Chromium. See the linked workflow for remote run status. |
+| CI configuration | [GitHub Actions](.github/workflows/ci.yml) runs the Python and Node.js suites, the credential scan and a synthetic Chromium recovery check. |
 
 ```powershell
 .\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
 .\.venv\Scripts\python.exe -m pytest -q --basetemp=.tmp/pytest
 npm test
+.\.venv\Scripts\python.exe -m playwright install chromium
+.\.venv\Scripts\python.exe tests/browser/journey_recovery.py
 ```
 
-Frontend tests need **Node.js 18+**, with no npm dependencies. See the [validation record](VALIDATION.md) for evidence boundaries and untested areas.
+Use **Node.js 22** to match CI. The frontend tests need no npm dependencies.
 
 ## API
 
@@ -404,7 +414,7 @@ The form uses the journey endpoints; the plan/chat endpoints remain compatible f
 - **Travel feasibility:** operating hours, bookings, child age limits, warning bulletins, closures and parking access are unverified. Favorable indices do not establish safe access or family suitability.
 - **Forecast interpretation:** missing or stale marine forecasts do not enable marine slots. Missing weather remains unknown; a favorable marine index can still produce a provisional candidate with unchecked weather notices. Weather is queried at a labeled representative tourism point, not every visit.
 - **Planning assumptions:** 60-minute mudflat experiences, 30-minute preparation/changing blocks and 90-minute tourism visits are heuristics. Initial scheduling is not a route optimizer. Driving estimates exclude current traffic; reviewed passenger-ferry day trips require separate data and do not include vehicle shipping or mainland-to-port access.
-- **Runtime limits:** use one Uvicorn worker. Plans persist in local SQLite for two hours from registration, capped at 128 entries. Graph sessions have a separate two-hour/128-session limit. One generation runs at a time. Journey recovery uses per-session capabilities and operations use separate tokens; this is not public-deployment account authentication. Use loopback only.
+- **Runtime limits:** use one Uvicorn worker on loopback. The form workflow allows one AI request and one rule-only request at a time. Plans and graph sessions each have a two-hour and 128-entry limit. Journey recovery uses per-session tokens and operations use separate tokens.
 - **Data and assets:** `.env`, `data/`, virtual environments and live conversation reports are ignored. Photos require matching tourism IDs and accepted license metadata. Source text, images, Leaflet and map data retain their respective terms.
 
 See [operational notes and GitHub metadata](docs/NOTES.md) for caching, troubleshooting and suggested repository About text.
