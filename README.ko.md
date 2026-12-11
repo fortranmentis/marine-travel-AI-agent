@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/assets/banner.svg?v=0.9.0" alt="바다결 — 바다를 읽고, 여행을 그리다. Marine Travel AI Agent." width="100%">
+<img src="docs/assets/banner.svg?v=2026-12-11" alt="바다결 — 바다를 읽고, 여행을 그리다. Marine Travel AI Agent." width="100%">
 
 # Marine Travel AI Agent · 바다결
 
@@ -10,16 +10,16 @@
 
 [English](README.md) | [한국어](README.ko.md)
 
-[최근 변경](docs/releases/2026-12-09.md) · [화면 살펴보기](#preview--화면) · [바로 실행](#quick-start--실행) · [데이터 기반](#data-foundation--데이터-기반) · [검증](#validation--검증)
+[최근 변경](docs/releases/v0.10.0.md) · [화면 살펴보기](#preview--화면) · [바로 실행](#quick-start--실행) · [데이터 기반](#data-foundation--데이터-기반) · [검증](#validation--검증)
 
-![Version: 0.9.0](docs/assets/version.svg)
+![Local preview: 0.10.0](docs/assets/version.svg)
 ![Python: 3.11+](docs/assets/python.svg)
 ![Backend: FastAPI](docs/assets/fastapi.svg)
 ![LLM runtime: Ollama](docs/assets/ollama.svg)
 
 </div>
 
-![29개 예보 권역, 8개 도구, 8종 보관 피드, 225개 오프라인 테스트](docs/assets/at-a-glance.svg)
+![29개 예보 권역, 8개 도구, 8종 보관 피드, 266개 오프라인 테스트](docs/assets/at-a-glance.svg)
 
 ## About · 소개
 
@@ -27,7 +27,17 @@
 
 설계의 중심은 **원천 레코드에서 구조화된 일정까지 추적 가능한 흐름**입니다. Ollama는 형식이 정해진 도구를 선택합니다. Python은 시간·고정 방문 조건을 적용하고, 구조화된 일정을 바탕으로 설명을 만듭니다. 화면에는 경로·출처·예보 시각·미확인 항목이 표시됩니다.
 
-> **v0.9.0 · 로컬 프로토타입 · 한국어 UI.** 운영 여부·자녀 이용 연령·특보·현장 통제는 별도 확인이 필요하며, 모든 일정은 검토용 초안입니다.
+> **GitHub 코드 기준 · 12월 9일 업데이트.** 아래 v0.10.0은 12월 11일에 확인한 로컬 미리보기입니다. 공개 코드의 실행 방법은 [빠른 실행](#quick-start--실행)을 참고하세요.
+
+## v0.10.0 로컬 미리보기
+
+- 지도 출발지 지정과 첫 구간 검증, 선택 범위의 부분 편집, 공유 링크, 캘린더 저장을 제공합니다.
+- 60개 합성 여행 입력으로 현재 엔진과 이동시간 행렬·최적화 경로를 비교합니다. 새 최적화는 육상 자차에서 선택 설정으로 제공합니다.
+- 특보·조석·TourAPI 안내, 예보 변경 알림, 모델 분리, PostgreSQL/PostGIS 대기열과 OIDC 연동의 설정 및 검증 범위를 정리했습니다. [v0.10 고도화 안내](docs/ADVANCEMENT.md)
+
+React·TypeScript 여행 화면에서 날짜별 예보를 비교하고, 출발지부터 이어지는 이동 구간을 확인할 수 있습니다. 방문 변경은 선택한 날짜와 시간 범위에서 미리 본 뒤 확정합니다. 일정은 PDF·캘린더로 저장하거나 최대 7일간 열리는 축약 링크로 공유할 수 있습니다.
+
+v0.10 소스가 있는 작업본에서는 Node.js 22로 `npm --prefix frontend ci`와 `npm --prefix frontend run build`를 실행한 뒤 앱을 시작합니다. FastAPI가 빌드된 화면을 제공하며 `MARINE_UI=legacy`로 기존 화면을 사용할 수 있습니다. [릴리스 설명](docs/releases/v0.10.0.md)
 
 ## 12월 9일 업데이트
 
@@ -342,7 +352,7 @@ API 키 문서는 저장소 밖에 두고, 서비스마다 다음 세 줄을 작
 .\run.ps1
 ```
 
-[http://127.0.0.1:8001](http://127.0.0.1:8001)을 엽니다. API 문서는 [/docs](http://127.0.0.1:8001/docs)에서 확인할 수 있습니다. 매일 사용 전 카탈로그를 갱신하세요. 새로 복제한 저장소에는 인증정보·수집 데이터·모델 가중치가 포함되어 있지 않습니다.
+[http://127.0.0.1:8001](http://127.0.0.1:8001)을 엽니다. API 문서는 [/docs](http://127.0.0.1:8001/docs)에서 확인할 수 있습니다. Windows에서 `run.ps1`을 실행하면 내장 스케줄러가 5분마다 갱신 필요 여부를 확인합니다. 수동 수집 모드는 `run.ps1 --no-auto-sync`로 실행합니다. 새로 복제한 저장소에는 인증정보·수집 데이터·모델 가중치가 포함되어 있지 않습니다.
 
 `python -m marine_agent.sync --component seatrip` 또는 `--component tourism`으로 필요한 자료만 갱신할 수 있습니다. 인증 문서는 저장소 밖에 두고 `.env`에 경로를 설정합니다. [수집 및 인증키 설정](docs/WORKFLOWS.md)
 
@@ -360,7 +370,7 @@ Docker Compose, 자동 수집, 운영 화면과 로컬 Langfuse는 [배포·독�
 
 ## Validation · 검증
 
-**2026년 12월 9일 한국시간 기준 Python 197개, Node.js 28개 및 Chromium 복구 테스트를 통과했습니다.** 브라우저 테스트에는 합성 자료를 사용했습니다. 원천 API와 Ollama 실연동 결과는 별도로 기록했습니다. [검증 기록](VALIDATION.md)
+**2026년 12월 9일 한국시간 기준 Python 216개, Node.js 28개 및 Chromium 테스트를 통과했습니다.** 일정 엔진 비교에는 합성 평가 60건을 사용했습니다. 원천 API와 Ollama 실연동 결과는 별도로 기록했습니다. [검증 기록](VALIDATION.md)
 
 | 근거 | 확인 범위 |
 | --- | --- |
@@ -379,6 +389,8 @@ npm test
 ```
 
 CI와 같은 **Node.js 22**를 사용합니다. 프런트엔드 테스트는 npm 패키지 설치 없이 실행할 수 있습니다.
+
+**12월 11일 로컬 미리보기 재검증.** Python 238개와 Node.js 28개 테스트가 통과했고 React·TypeScript 빌드가 완료됐습니다. 위 Chromium과 실연동 결과는 12월 9일 기록입니다.
 
 ## API · 인터페이스
 

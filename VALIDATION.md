@@ -1,5 +1,12 @@
 # Validation record — updated 2026-12-09 (Asia/Seoul)
 
+## v0.10 scheduling and traveler workflows — 2026-12-09
+
+- **Regression:** 216 Python and 28 Node.js tests passed. Chromium covered the origin selector, calendar download, share link, and failed/clarifying/successful chat recovery against both SQLite and an isolated PGlite/PostGIS PostgreSQL-compatible server. The service test uses synthetic venues and forecasts. A synthetic completed journey also copied from SQLite with its plan revision and an idempotent rerun. Native PostgreSQL/PostGIS coverage is configured in CI.
+- **60 paired synthetic cases:** greedy and matrix-only both placed 185 out of 240 requested visits. The CP-SAT pilot placed 197 out of 240. All variants preserved 40 fixed bookings and had zero checked venue-rule violations. Among 48 equal-visit pairs, measured simulated travel totals were 13,471 vs. 13,375 seconds. Matrix-only used 637 individual route lookups plus 48 matrices versus 637 individual lookups in the baseline. The pilot used 671 individual lookups plus 48 matrices. This evidence supports keeping rollout opt-in and does not establish an end-to-end speed gain.
+- **Live providers and model:** a public OSRM car request returned an 8×8 table. One live Incheon mainland car scenario used CP-SAT and scheduled two visits. TourAPI introduction data for eight places entered the local review queue. The configured Ollama model selected the expected tool with schema-valid arguments in eight synthetic Korean prompts. No tool was executed during that model benchmark. Qwen also extracted indoor and exhibition preferences, market exclusion and an 800 m walking cap from one prompt, and selected a replacement restricted to the second day's afternoon from another.
+- **Deployment and source boundaries:** production OIDC tokens, a live independent PostgreSQL cluster, the local Langfuse dataset upload, separate extraction/embedding models, and warning/tide credentials were unavailable in this checkout. SQLite vectors and provider contracts were checked with synthetic data. [Setup and limits](docs/ADVANCEMENT.md)
+
 ## Traveler recovery, evidence and source refresh — 2026-12-09
 
 - **Regression:** 197 Python tests, 28 Node tests and a Chromium traveler check. The browser tested deferred graph loading, a failed chat request, a question without a new plan and a successful revision, with recovery after reload. The browser used a synthetic scenario.

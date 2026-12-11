@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/assets/banner.svg?v=0.9.0" alt="바다결 — Read the coast. Plan the day. Marine Travel AI Agent." width="100%">
+<img src="docs/assets/banner.svg?v=2026-12-11" alt="바다결 — Read the coast. Plan the day. Marine Travel AI Agent." width="100%">
 
 # Marine Travel AI Agent
 
@@ -10,16 +10,16 @@
 
 [English](README.md) | [한국어](README.ko.md)
 
-[Latest changes](docs/releases/2026-12-09.md) · [Explore the interface](#preview) · [Quick start](#quick-start) · [Data foundation](#data-foundation) · [Validation](#validation)
+[Latest changes](docs/releases/v0.10.0.md) · [Explore the interface](#preview) · [Quick start](#quick-start) · [Data foundation](#data-foundation) · [Validation](#validation)
 
-![Version: 0.9.0](docs/assets/version.svg)
+![Local preview: 0.10.0](docs/assets/version.svg)
 ![Python: 3.11+](docs/assets/python.svg)
 ![Backend: FastAPI](docs/assets/fastapi.svg)
 ![LLM runtime: Ollama](docs/assets/ollama.svg)
 
 </div>
 
-![29 sea-travel forecast regions, eight typed tools, eight retained marine feeds, 225 offline tests](docs/assets/at-a-glance.svg)
+![29 sea-travel forecast regions, eight typed tools, eight retained marine feeds, 266 offline tests](docs/assets/at-a-glance.svg)
 
 ## About
 
@@ -27,7 +27,17 @@
 
 The engineering focus is **a traceable path from source records to a structured itinerary**. Ollama selects typed tools. Python applies time-window and reservation rules and summarizes the structured schedule. The interface exposes routes, source links, forecast timestamps and unresolved checks.
 
-> **v0.9.0 · Local prototype · Korean UI.** Operator availability, age restrictions, warning bulletins and on-site access require separate verification. Every generated trip is provisional.
+> **GitHub code baseline · December 9 update.** The v0.10.0 section below describes the local preview reviewed on December 11. Follow [Quick start](#quick-start) to run the published code.
+
+## v0.10.0 local preview
+
+- Pick a start point on the map and check the first leg, edit a visit within a selected time window, or export a calendar and create a read-only share link.
+- Compare the current planner, routing matrix and car-optimization pilot with 60 synthetic itineraries. The optimizer is available as an opt-in for onshore car trips.
+- The setup guide covers warning and tide evidence, TourAPI venue guidance and review, forecast watches, model roles, PostgreSQL/PostGIS queues and OIDC. [v0.10 setup and limits](docs/ADVANCEMENT.md)
+
+The React and TypeScript traveler workspace compares available forecasts by date and shows transfers from the selected origin. Preview an itinerary edit within a date and time range before confirming it. Save the plan as PDF or a calendar file, or create a trimmed share link available for up to seven days.
+
+In a checkout that contains the v0.10 source, use Node.js 22 to run `npm --prefix frontend ci` and `npm --prefix frontend run build` before starting the app. FastAPI serves the built workspace. Set `MARINE_UI=legacy` to use the earlier interface. [Release notes](docs/releases/v0.10.0.md)
 
 ## December 9 update
 
@@ -367,7 +377,7 @@ Each attraction, restaurant and cafe is connected by an inline travel card with 
 
 ## Validation
 
-**December 9, 2026 (KST): 197 Python tests, 28 Node.js tests and the Chromium recovery check passed.** The browser test uses a synthetic scenario. Live source and Ollama observations are recorded separately. [Validation record](VALIDATION.md)
+**December 9, 2026 (KST): 216 Python tests, 28 Node.js tests and the Chromium workflow passed.** The 60-case scheduling benchmark is synthetic. Live source and Ollama observations are recorded separately. [Validation record](VALIDATION.md)
 
 | Evidence | Scope |
 | --- | --- |
@@ -386,6 +396,8 @@ npm test
 ```
 
 Use **Node.js 22** to match CI. The frontend tests need no npm dependencies.
+
+**December 11 local preview check.** All 238 Python and 28 Node.js tests passed, and the React and TypeScript build completed. The Chromium and live integration results above were recorded on December 9.
 
 ## API
 
